@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {evaluateGrant,recognition,reconcileRecall,applicableRegimes,mayPerform,GATES} from "../lib/unified-v8/kernel.mjs";
+const now=1000;
+const valid=()=>({objectId:"lot",action:"dispatch",policyVersion:"p1",authority:{verified:true,scopeMatch:true,expiresAt:2000},obligations:[{satisfied:true}],evidence:[{id:"e",verified:true,expiresAt:2000}],restrictions:[],coordination:{healthy:true,epochCurrent:true},witness:{required:true,qualified:true,independentIds:["a","b","c"]}});
+test("forty reserved gate IDs",()=>assert.equal(GATES.length,40));
+test("default hold",()=>assert.equal(evaluateGrant({},now).decision,"HOLD"));
+test("complete trusted context permits",()=>assert.equal(evaluateGrant(valid(),now).decision,"PERMIT"));
+test("all critical conditions independently hold",()=>{for(const key of ["authority","obligations","evidence","restrictions","coordination","witness"]){const x=valid();delete x[key];assert.equal(evaluateGrant(x,now).decision,"HOLD",key)}});
+test("expired evidence holds",()=>{const x=valid();x.evidence[0].expiresAt=now;assert.equal(evaluateGrant(x,now).decision,"HOLD")});
+test("duplicate witnesses do not count",()=>{const x=valid();x.witness.independentIds=["a","a","b"];assert.equal(evaluateGrant(x,now).decision,"HOLD")});
+test("active recall holds",()=>{const x=valid();x.restrictions=["RECALL"];assert.equal(evaluateGrant(x,now).decision,"HOLD")});
+test("AI cannot issue sovereign decisions",()=>{assert.equal(mayPerform({actorClass:"D4",decisionClass:"D5",sourceVerified:true}),false);assert.equal(mayPerform({actorClass:"D4",decisionClass:"D6",sourceVerified:true}),false)});
+test("recognition is non-transitive",()=>{const q={issuer:"A",destination:"C",scheme:"s",category:"food",edition:"1"};const base={...q,verified:true,validFrom:0,validUntil:2000,status:"RECOGNISED"};assert.equal(recognition([{...base,destination:"B"},{...base,issuer:"B"}],q,now),"UNKNOWN");assert.equal(recognition([base],q,now),"RECOGNISED")});
+test("recall cannot close unresolved inventory",()=>assert.deepEqual(reconcileRecall(10,{held:8,recovered:0,disposed:0,soldNotRecovered:0,unresolved:2}),{accounted:10,balanced:true,physicalClosureEligible:false}));
+test("GACC directional candidate",()=>{assert.deepEqual(applicableRegimes({origin:"CN",destination:"SA",productCategory:"food"}),[]);assert.deepEqual(applicableRegimes({origin:"MY",destination:"CN",productCategory:"food"}),["GACC-280-CANDIDATE"])});
